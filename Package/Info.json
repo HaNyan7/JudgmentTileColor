@@ -1,0 +1,8 @@
+{
+  "Id": "JudgmentTileColor",
+  "DisplayName": "JudgmentTileColor",
+  "Author": "lis13",
+  "Version": "1.0.0",
+  "AssemblyName": "JudgmentTileColor.dll",
+  "EntryMethod": "JudgmentTileColor.Main.Load"
+}
