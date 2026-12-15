@@ -1,6 +1,8 @@
-# JudgmentTileColor
+# JudgmentTileColor (BETA)
 
 플레이 중 밟은 타일을 판정에 따라 색칠하는 A Dance of Fire and Ice용 Unity Mod Manager 모드입니다.
+
+런타임 클래스 AI 사용 (AI 의존도 없앨거임)
 
 UMM 설정의 추가 버튼으로 판정과 HEX 색상(예시 `#FF8800`)을 지정할 수 있습니다. 목록은 비어 있는 상태에서 시작하며, 행을 제거하면 해당 판정의 색상 표시가 꺼집니다. 커스텀 범위는 설정에 저장할 수 있으며 플레이에는 기본 판정 규칙이 적용됩니다.
 
