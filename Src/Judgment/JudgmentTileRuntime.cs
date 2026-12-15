@@ -8,19 +8,86 @@ namespace JudgmentTileColor.Judgment
 {
     internal static class JudgmentTileRuntime
     {
-        private readonly struct JudgedTile
+        private sealed class JudgedTile
         {
-            internal readonly Color Color;
+            internal Color Color;
             internal readonly Color OriginalColor;
             internal readonly float OriginalOpacity;
+            private readonly Renderer neonRenderer;
+            private readonly MaterialPropertyBlock originalProperties;
+            private readonly SpriteRenderer glow;
+            private readonly Color originalGlowColor;
+            private readonly bool originalGlowActive;
 
-            internal JudgedTile(Color color, Color originalColor, float originalOpacity)
+            internal JudgedTile(scrFloor floor)
             {
-                Color = color;
-                OriginalColor = originalColor;
-                OriginalOpacity = originalOpacity;
+                OriginalColor = floor.floorRenderer != null
+                    ? floor.floorRenderer.color
+                    : floor.legacyFloorSpriteRenderer.color;
+                OriginalOpacity = floor.opacity;
+
+                if (floor.floorRenderer is FloorMeshRenderer mesh && mesh != null
+                    && mesh.floorMesh != null && !mesh.floorMesh._isSprite
+                    && mesh.renderer != null && mesh.material != null
+                    && mesh.material.HasProperty(MainTexture) && mesh.material.HasProperty(ShadowColor))
+                {
+                    RDConstants assets = ADOBase.gc;
+                    if (assets != null && assets.tex_floorEdgeNeonLight != null)
+                    {
+                        neonRenderer = mesh.renderer;
+                        originalProperties = new MaterialPropertyBlock();
+                        neonRenderer.GetPropertyBlock(originalProperties);
+
+                        // Use the game's Neon Light textures without rebuilding the floor mesh.
+                        var neonProperties = new MaterialPropertyBlock();
+                        neonRenderer.GetPropertyBlock(neonProperties);
+                        neonProperties.SetTexture(MainTexture, assets.tex_floorEdgeNeonLight);
+                        neonProperties.SetColor(ShadowColor, new Color(1f, 1f, 1f, 0.35f));
+                        if (assets.tex_floorTileNone != null && mesh.material.HasProperty(TileTexture))
+                            neonProperties.SetTexture(TileTexture, assets.tex_floorTileNone);
+                        if (assets.tex_perlinNone != null && mesh.material.HasProperty(PerlinTexture))
+                            neonProperties.SetTexture(PerlinTexture, assets.tex_perlinNone);
+                        neonRenderer.SetPropertyBlock(neonProperties);
+                    }
+                }
+
+                glow = floor.topGlow;
+                if (glow != null)
+                {
+                    originalGlowColor = glow.color;
+                    originalGlowActive = glow.gameObject.activeSelf;
+                }
+            }
+
+            internal void ApplyGlow()
+            {
+                if (glow == null)
+                    return;
+
+                Color tint = Color;
+                tint.a = 0.8f;
+                if (glow.color != tint)
+                    glow.color = tint;
+                if (!glow.gameObject.activeSelf)
+                    glow.gameObject.SetActive(true);
+            }
+
+            internal void RestoreGlow()
+            {
+                if (neonRenderer != null)
+                    neonRenderer.SetPropertyBlock(originalProperties.isEmpty ? null : originalProperties);
+                if (glow != null)
+                {
+                    glow.color = originalGlowColor;
+                    glow.gameObject.SetActive(originalGlowActive);
+                }
             }
         }
+
+        private static readonly int MainTexture = Shader.PropertyToID("_MainTex");
+        private static readonly int TileTexture = Shader.PropertyToID("_TileTex");
+        private static readonly int PerlinTexture = Shader.PropertyToID("_PerlinTex");
+        private static readonly int ShadowColor = Shader.PropertyToID("_ShadowColor");
 
         private static readonly Dictionary<scrFloor, JudgedTile> JudgedTiles =
             new Dictionary<scrFloor, JudgedTile>();
@@ -46,18 +113,17 @@ namespace JudgmentTileColor.Judgment
                 return;
             }
 
-            if (!JudgedTiles.TryGetValue(floor, out JudgedTile previous))
+            if (!JudgedTiles.TryGetValue(floor, out JudgedTile tile))
             {
-                Color originalColor = floor.floorRenderer != null
-                    ? floor.floorRenderer.color
-                    : floor.legacyFloorSpriteRenderer.color;
-                previous = new JudgedTile(color, originalColor, floor.opacity);
+                tile = new JudgedTile(floor);
+                JudgedTiles.Add(floor, tile);
                 StopTrackAnimation(floor);
             }
 
-            JudgedTiles[floor] = new JudgedTile(color, previous.OriginalColor, previous.OriginalOpacity);
+            tile.Color = color;
             SetOpacity(floor, 1f);
             ApplyColor(floor, color);
+            tile.ApplyGlow();
         }
 
         internal static bool HasJudgmentColor(scrFloor floor)
@@ -80,11 +146,15 @@ namespace JudgmentTileColor.Judgment
                 }
 
                 ApplyColor(floor, tile.Color);
+                tile.ApplyGlow();
             }
         }
 
         internal static void ClearState()
         {
+            foreach (var tile in JudgedTiles.Values)
+                tile.RestoreGlow();
+
             JudgedTiles.Clear();
         }
 
